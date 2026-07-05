@@ -200,6 +200,11 @@
       background: #b794f4;
       box-shadow: 0 0 14px rgba(183, 148, 244, 0.5);
     }
+    .badge.extra {
+      color: #2a1c02;
+      background: #f6c453;
+      box-shadow: 0 0 14px rgba(246, 196, 83, 0.5);
+    }
     .badge.locked {
       color: #9fb7b3;
       border: 1px solid rgba(255, 255, 255, 0.16);
@@ -318,6 +323,7 @@
       { no: "PV 11", url: "https://x.com/NoHoneyBonk/status/2070492285779824811" },
       { no: "PV 12", url: "https://x.com/NoHoneyBonk/status/2070854660273873358", badge: "new" },
       { no: "BGM", url: "https://x.com/NoHoneyBonk/status/2068317947735552432", tag: "extra", badge: "bgm" },
+      { no: "Extra", no_i18n: "tag_extra", url: "https://x.com/NoHoneyBonk/status/2071213113589039369", badge: "extra" },
     ];
 
     const LOCK_SVG =
@@ -334,12 +340,15 @@
           ? '<span class="pv-tag" data-i18n="tag_' + pv.tag + '">Extra</span>' : '';
         const badgeHtml = pv.badge === "bgm"
           ? '<span class="badge bgm">♪ BGM</span>'
+          : pv.badge === "extra"
+          ? '<span class="badge extra">★</span>'
           : pv.badge === "new"
           ? '<span class="badge new" data-i18n="badge_new">New</span>'
           : '';
+        const noI18n = pv.no_i18n ? ' data-i18n="' + pv.no_i18n + '"' : '';
         card.innerHTML =
           '<div class="card-head">' +
-            '<span class="pv-label">' + tagHtml + '<span class="pv-no">' + pv.no + '</span></span>' +
+            '<span class="pv-label">' + tagHtml + '<span class="pv-no"' + noI18n + '>' + pv.no + '</span></span>' +
             badgeHtml +
           '</div>' +
           '<div class="embed">' +
