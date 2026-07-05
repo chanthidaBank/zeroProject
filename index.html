@@ -530,6 +530,58 @@
         top: calc(max(12px, env(safe-area-inset-top)) + 20vh);
       }
     }
+
+    /* ── Footer video (inside the final panel, above the CTA) ────
+       Scales to fit within both a max width and a capped height so it
+       keeps its 16:9 ratio and never crowds the CTA/chips on mobile. */
+    #footer-video {
+      max-width: min(100%, 460px);
+      max-height: 32vh;
+      width: auto;
+      height: auto;          /* fit inside the box, preserve 16:9, no crop */
+      display: block;
+      border-radius: 12px;
+      background: #000;
+      box-shadow: 0 16px 44px rgba(0, 0, 0, 0.55);
+    }
+    /* Wrapper shrinks to the video so the sound button can pin to its
+       corner. Only the button takes taps (the panel is pointer-events:none). */
+    .footer-video-wrap {
+      position: relative;
+      display: inline-block;
+      line-height: 0;
+      pointer-events: none;
+    }
+    .sound-btn {
+      position: absolute;
+      right: 10px;
+      bottom: 10px;
+      z-index: 2;
+      width: 40px;
+      height: 40px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+      color: #fff;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 50%;
+      background: rgba(0, 0, 0, 0.5);
+      backdrop-filter: blur(6px);
+      -webkit-backdrop-filter: blur(6px);
+      cursor: pointer;
+      pointer-events: auto;
+      transition: background 0.2s ease, transform 0.15s ease, border-color 0.2s ease;
+    }
+    .sound-btn:hover {
+      background: rgba(79, 209, 197, 0.25);
+      border-color: var(--accent);
+      transform: translateY(-1px);
+    }
+    .sound-btn svg { width: 20px; height: 20px; fill: currentColor; }
+    .sound-btn .ic-off { display: none; }
+    .sound-btn.muted .ic-on { display: none; }
+    .sound-btn.muted .ic-off { display: block; }
   </style>
 </head>
 <body>
@@ -610,6 +662,25 @@
           If no body remains,<br />
           then what exactly is <strong>Xi Rong</strong>?
         </p>
+        <div class="footer-video-wrap">
+          <video
+            id="footer-video"
+            playsinline
+            webkit-playsinline
+            loop
+            preload="none"
+            data-src="video_footer.mp4"
+          ></video>
+          <button id="footer-sound" class="sound-btn" type="button" aria-label="Toggle sound" aria-pressed="true">
+            <svg class="ic-on" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 10v4h4l5 5V5L7 10H3zm13.5 2a4.5 4.5 0 0 0-2.5-4.03v8.06A4.5 4.5 0 0 0 16.5 12zM14 3.23v2.06a7 7 0 0 1 0 13.42v2.06A9 9 0 0 0 14 3.23z"/>
+            </svg>
+            <svg class="ic-off" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 10v4h4l5 5V5L7 10H3z"/>
+              <path d="M16 9l6 6m0-6l-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
         <a href="https://www.whif.io/characters/7dc35fcf-3fc9-4746-a868-93f549a1a6a9" class="release mono">
           <img class="flag" src="https://flagcdn.com/th.svg" alt="TH" />
           <span data-i18n="release">RELEASE · 24 JUNE 2026 · 20:00</span>
@@ -680,9 +751,13 @@
     let ready      = false;
     let rafId      = null;
 
-    // Map scroll position (0 → bottom of the track) onto [0, 1].
+    // Map scroll position onto [0, 1] across the scroll runway only.
+    // We measure the scroll-track (not the whole document) so the footer
+    // video below it doesn't stretch the scrub — progress hits 1 exactly
+    // when the sticky video finishes and the footer starts to reveal.
+    const track = document.getElementById("scroll-track");
     function scrollProgress() {
-      const max = document.documentElement.scrollHeight - window.innerHeight;
+      const max = track.offsetHeight - window.innerHeight;
       if (max <= 0) return 0;
       return Math.min(1, Math.max(0, window.scrollY / max));
     }
@@ -970,6 +1045,76 @@
     // buffering without actually starting playback.
     video.load();
     video.play().then(() => video.pause()).catch(() => {});
+
+    // ── Footer video (inside the final panel) ───────────────────
+    // Big file, so only fetch it once the scrub nears the final panel,
+    // and only let it play while that panel is on screen so it isn't
+    // burning battery earlier in the scroll.
+    const footerVideo = document.getElementById("footer-video");
+    const soundBtn    = document.getElementById("footer-sound");
+    const FOOTER_SHOW_AT = 0.82; // final panel starts fading in ~here
+    let wantSound = true;        // play with sound by default…
+
+    // Keep the speaker icon in sync with whatever the element actually is.
+    function syncSoundIcon() {
+      if (!soundBtn) return;
+      soundBtn.classList.toggle("muted", footerVideo.muted);
+      soundBtn.setAttribute("aria-pressed", String(!footerVideo.muted));
+    }
+    if (footerVideo) footerVideo.addEventListener("volumechange", syncSoundIcon);
+
+    // Unmute on the first tap/scroll/key if the browser blocked sound
+    // autoplay. Armed only while the footer is on screen.
+    let gestureArmed = false;
+    function armGestureUnmute() {
+      if (gestureArmed) return;
+      gestureArmed = true;
+      const onGesture = () => {
+        gestureArmed = false;
+        if (wantSound && footerVideo.src && scrollProgress() >= FOOTER_SHOW_AT) {
+          footerVideo.muted = false;
+          footerVideo.play().catch(() => {});
+        }
+      };
+      ["pointerdown", "keydown", "wheel", "touchstart"].forEach((ev) =>
+        window.addEventListener(ev, onGesture, { once: true, passive: true })
+      );
+    }
+
+    function playFooter() {
+      footerVideo.muted = !wantSound;
+      footerVideo.play().catch(() => {
+        // …but browsers block audible autoplay until the viewer interacts.
+        // Fall back to muted playback, then unmute on their first gesture.
+        footerVideo.muted = true;
+        footerVideo.play().catch(() => {});
+        if (wantSound) armGestureUnmute();
+      });
+    }
+
+    function updateFooterVideo(p) {
+      if (!footerVideo) return;
+      if (p >= FOOTER_SHOW_AT) {
+        if (!footerVideo.src) footerVideo.src = footerVideo.dataset.src;
+        if (footerVideo.paused) playFooter();
+      } else if (!footerVideo.paused) {
+        footerVideo.pause();
+      }
+    }
+
+    if (soundBtn) {
+      soundBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        // A click is a real gesture, so unmuting here always succeeds.
+        wantSound = footerVideo.muted;      // muted now → user wants sound on
+        footerVideo.muted = !wantSound;
+        footerVideo.play().catch(() => {});
+      });
+    }
+
+    syncSoundIcon();
+    window.addEventListener("scroll", () => updateFooterVideo(scrollProgress()), { passive: true });
+    updateFooterVideo(scrollProgress());
   </script>
 </body>
 </html>
